@@ -155,7 +155,8 @@ describe("create", () => {
 			});
 
 			it.each([
-			["id", { id: 2 }],
+				["id", { subject: "A", id: 2 }],
+				["status", { subject: "A", status: "completed" }],
 				["note", { subject: "A", note: "why" }],
 				["addBlockedBy", { subject: "A", addBlockedBy: [1] }],
 				["removeBlockedBy", { subject: "A", removeBlockedBy: [1] }],
@@ -190,7 +191,39 @@ describe("create", () => {
 
 				expect(result.op).toEqual({ kind: "create", taskIds: [1] });
 				expect(result.action).toBe("create");
-			});
+		});
+
+		// The schema does not forbid an unknown field, so one can reach the
+		// reducer. The action is not in doubt then, so the error must name the
+		// field and not say the action is missing.
+		it.each([
+			["a single field", { subject: "A", priority: "high" }, "priority"],
+			["several fields", { tasks: [{ subject: "A" }], priority: "high", size: 3 }, "priority, size"],
+		])("names an unknown field (%s) instead of blaming the action", (_label, params, fields) => {
+			const before = seed(2);
+			const result = applyTodo(before, params as TodoParams);
+
+			expect(expectError(result.op)).toBe(
+				`action is required: one of create, update, list, get, delete, clear (unexpected field: ${fields})`,
+			);
+			// Refused, so nothing is created and the unknown field is not dropped.
+			expect(result.state).toBe(before);
+		});
+
+		it("knows every field the schema defines, so none is reported as unknown", () => {
+			// A field added to the schema but not to the reducer's list would be
+			// reported as "unexpected" on a bare create, which would mislead. So
+			// every schema field, on a create-shaped call, gets the plain message.
+			const schemaFields = Object.keys(TodoParamsSchema.properties as Record<string, unknown>);
+			for (const field of schemaFields) {
+				// Create fields make the call a create; `action` resolves it. Every
+				// other field must be known to the reducer as belonging to another action.
+				const createFields = ["action", "subject", "tasks", "description", "activeForm", "blockedBy"];
+				if (createFields.includes(field)) continue;
+				const message = expectError(applyTodo(seed(2), { subject: "A", [field]: "x" } as TodoParams).op);
+				expect(message, field).not.toMatch(/unexpected field/);
+			}
+		});
 		});
 	});
 

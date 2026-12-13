@@ -49,6 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   field of another action (`id`, `status`, `note`, `addBlockedBy`,
   `removeBlockedBy`) is still an error naming the six actions, so a rename
   that leaves `action` out does not add a task, and no field is dropped.
+  A bare create that carries a field the tool does not define is refused
+  too, and the error names that field rather than blaming the action.
 - The fake host in the tests satisfies the host contract core 0.23.0 added
   (`spillHints`), so the typecheck passes again.
 
