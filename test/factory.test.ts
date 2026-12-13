@@ -20,6 +20,21 @@ afterEach(async () => {
 
 const CID = 7 as ConversationId;
 
+// The fake host must satisfy the whole host contract, or the release's
+// typecheck step fails after every test has passed (the 0.2.1 lesson). The
+// `todo` extension sets no spill hints, so its rig keeps the member a no-op,
+// the same shape core gives a bare-loader rig.
+describe("fake host", () => {
+	it("accepts a spill hint and reads none back: this rig has no hint table", async () => {
+		const host = await createFakeHost();
+		hosts.push(host);
+
+		expect(() => host.spillHints.set("todo", "a hint")).not.toThrow();
+		expect(host.spillHints.get("todo")).toBeUndefined();
+		expect(host.spillHints.get("never-set")).toBeUndefined();
+	});
+});
+
 describe("createTodo", () => {
 	it("takes the host at arity one (the loader's factory.length gate)", async () => {
 		expect(createTodo.length).toBe(1);

@@ -166,6 +166,14 @@ export async function createFakeHost(opts: FakeHostOptions = {}): Promise<FakeHo
 		decisions: { evaluate: notUsed(), list: notUsed() },
 		publishedHooks: { get: notUsed(), call: notUsed() },
 		commands: { list: notUsed(), run: notUsed() },
+		// The tool-output spill reads hints from the host (core 0.23.0). The
+		// todo extension sets none, so this rig has no table: `set` is accepted
+		// and forgotten, `get` is undefined. The same shape core gives a
+		// bare-loader rig (seam-host.ts), so a factory-time `set` still loads.
+		spillHints: {
+			get: () => undefined,
+			set: () => {},
+		},
 		curation: new Proxy({} as SigrunHost["curation"], {
 			get: () => {
 				throw new Error("not used in todo tests");
