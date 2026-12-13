@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { applyTodo, changesState, type Op, TodoParamsSchema } from "../src/state.js";
+import {
+	applyTodo,
+	changesState,
+	type Op,
+	type TodoParams,
+	TodoParamsSchema,
+} from "../src/state.js";
 import { EMPTY_STATE, type TodoState } from "../src/types.js";
 
 /** Create one task and return the resulting state plus its id. */
@@ -129,6 +135,62 @@ describe("create", () => {
 			expect(result.op.kind).toBe("error");
 			// The same object back: a rejected call leaves the state untouched.
 			expect(result.state).toBe(before);
+		});
+
+		// A bare call is a create only when it is shaped exactly like one. A
+		// field that belongs to another action means the call was meant for that
+		// action: reading it as a create would silently do the wrong thing.
+		describe("with a field that belongs to another action", () => {
+			const REQUIRED = "action is required: one of create, update, list, get, delete, clear";
+
+			// The dangerous case: before `action` became optional this failed
+			// loudly. Read as a create, it would ADD a task and ignore the id.
+			it("does not turn a rename into a new task", () => {
+				const before = seed(2);
+				const result = applyTodo(before, { id: 2, subject: "Renamed" });
+
+				expect(expectError(result.op)).toBe(REQUIRED);
+				// #2 keeps its name, and no third task appears.
+				expect(result.state).toBe(before);
+			});
+
+			it.each([
+			["id", { id: 2 }],
+				["note", { subject: "A", note: "why" }],
+				["addBlockedBy", { subject: "A", addBlockedBy: [1] }],
+				["removeBlockedBy", { subject: "A", removeBlockedBy: [1] }],
+			])("rejects a bare subject given with %s", (_field, params) => {
+				const before = seed(2);
+				const result = applyTodo(before, params as TodoParams);
+
+				expect(expectError(result.op)).toBe(REQUIRED);
+				expect(result.state).toBe(before);
+			});
+
+			it.each([
+				["id", { tasks: [{ subject: "A" }], id: 5 }],
+				["status", { tasks: [{ subject: "A" }], status: "completed" }],
+				["note", { tasks: [{ subject: "A" }], note: "why" }],
+				["addBlockedBy", { tasks: [{ subject: "A" }], addBlockedBy: [1] }],
+				["removeBlockedBy", { tasks: [{ subject: "A" }], removeBlockedBy: [1] }],
+			])("rejects a bare tasks[] given with %s, so no field is silently dropped", (_field, params) => {
+				const before = seed(2);
+				const result = applyTodo(before, params as TodoParams);
+
+				expect(expectError(result.op)).toBe(REQUIRED);
+				expect(result.state).toBe(before);
+			});
+
+			it("still accepts the fields a create uses", () => {
+				const result = applyTodo(EMPTY_STATE, {
+					subject: "Design",
+					description: "Long form",
+					activeForm: "designing",
+				});
+
+				expect(result.op).toEqual({ kind: "create", taskIds: [1] });
+				expect(result.action).toBe("create");
+			});
 		});
 	});
 

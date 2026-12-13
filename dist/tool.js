@@ -152,7 +152,7 @@ export function createTodoTool(deps) {
         callers: ["model"],
         parameters: TodoParamsSchema,
         execute: async (args, api) => {
-            const { state, op } = await log.mutate(api.conversationId, (current) => applyTodo(current, args));
+            const { state, op, action } = await log.mutate(api.conversationId, (current) => applyTodo(current, args));
             const output = [{ type: "text", text: formatOutput(state, op) }];
             if (op.kind === "error")
                 return { output, isError: true };
@@ -161,8 +161,14 @@ export function createTodoTool(deps) {
             // snapshot here would re-stamp the transcript with the state it holds.
             if (!changesState(op))
                 return { output };
+            // Every result that changed the state named its action; only the
+            // "no action given" error leaves it out, and that is an error op.
+            if (action === undefined)
+                throw new Error(`todo: a ${op.kind} op with no action`);
             onChanged(api.conversationId);
-            return { output, details: snapshotOf(args.action, state) };
+            // The action the call took, not `args.action`: a bare `tasks[]` leaves
+            // that undefined, and a snapshot must record the create it replayed.
+            return { output, details: snapshotOf(action, state) };
         },
     });
 }

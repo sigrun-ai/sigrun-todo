@@ -415,20 +415,28 @@ describe("a todo round persists and replays", () => {
 				expect((await submission.wait(BACKGROUND_CONTEXT)).status).toBe("done");
 				await root.waitForIdle(BACKGROUND_CONTEXT);
 
-				// The tool result the model saw, straight from the transcript.
-				const results: Array<{ isError?: boolean; text: string }> = [];
+				// The tool result the model saw, straight from the transcript. `details`
+				// is the snapshot a replay reads, so its action must be the create the
+				// call took, not the `action` the call left out.
+				const results: Array<{ isError?: boolean; text: string; details?: unknown }> = [];
 				for await (const entry of opened.read(root.id)) {
 					for (const message of entry.model ?? []) {
 						if (message.role !== "toolResult") continue;
 						results.push({
 							isError: (message as { isError?: boolean }).isError,
 							text: (message.content as Array<{ text?: string }>).map((part) => part.text ?? "").join(""),
+							details: (message as { details?: unknown }).details,
 						});
 					}
 				}
 				// In the transcript a successful result carries `isError: false` (the
 				// harness writes the field; the tool itself omits it).
-				expect(results).toEqual([{ isError: false, text: "Created #1 Design, #2 Implement. 2 open." }]);
+				expect(results).toHaveLength(1);
+				expect(results[0]).toMatchObject({
+					isError: false,
+					text: "Created #1 Design, #2 Implement. 2 open.",
+					details: { action: "create" },
+				});
 
 				// A fresh log has no cache: it replays the snapshot the round committed.
 				const persisted = await new TodoLog(opened.read).get(root.id);

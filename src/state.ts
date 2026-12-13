@@ -97,7 +97,7 @@ export const TodoParamsSchema = Type.Object({
 	action: Type.Optional(
 		stringEnum(["create", "update", "list", "get", "delete", "clear"] as const, {
 			description:
-				"What to do: create, update, list, get, delete, or clear. May be left out only when the call carries tasks[] (or a subject), which is a create.",
+				"What to do: create, update, list, get, delete, or clear. May be left out only for a create: a call carrying tasks[] (or a subject) and no other field. A call with any other field needs action.",
 		}),
 	),
 	subject: Type.Optional(
@@ -143,6 +143,17 @@ export type TodoParams = Static<typeof TodoParamsSchema>;
 
 /** Per-item create fields: on a batch they belong to each `tasks[]` item. */
 const BATCH_ITEM_FIELDS = ["description", "activeForm", "blockedBy"] as const;
+
+/**
+ * Every field a `create` can carry, at the top level or on an item. A call
+ * that leaves `action` out is read as a create only when it uses these and no
+ * others (see `resolveAction`).
+ */
+const CREATE_FIELDS: ReadonlySet<string> = new Set<string>([
+	"subject",
+	"tasks",
+	...BATCH_ITEM_FIELDS,
+]);
 
 /** The create-shaped fields: a single `create` and one `tasks[]` item share them. */
 type CreateFields = Omit<Static<typeof CreateTaskItemSchema>, "subject">;
@@ -213,14 +224,23 @@ export type TodoResult = { state: TodoState; op: Op } & (
 );
 
 /**
- * The action a call asks for. `action` may be left out when the call carries
- * `tasks[]` or a `subject`: that is a create, the only thing it can mean.
- * Nothing else is inferred, so a bare `status` is not read as a `list`.
+ * The action a call asks for. `action` may be left out when the call is
+ * shaped exactly like a `create`: it carries `tasks[]` or a `subject`, and no
+ * field that belongs to another action. Such a call is a create, the only
+ * thing it can mean.
+ *
+ * A field from another action means the call was meant for that action. So
+ * `{id, subject}` (a rename that left `action` out) is an error naming the
+ * actions, not a new task; and a `tasks[]` with a stray `id` or `note` is an
+ * error, not a create that silently drops them. Nothing is inferred in any
+ * other case: a bare `status` is not read as a `list`.
  */
 function resolveAction(params: TodoParams): TodoAction | undefined {
 	if (params.action !== undefined) return params.action;
-	if (params.tasks !== undefined || params.subject !== undefined) return "create";
-	return undefined;
+	const isCreateShaped =
+		(params.tasks !== undefined || params.subject !== undefined) &&
+		Object.entries(params).every(([key, value]) => value === undefined || CREATE_FIELDS.has(key));
+	return isCreateShaped ? "create" : undefined;
 }
 
 /**
