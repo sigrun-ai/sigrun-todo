@@ -34,7 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   list and settings page show it).
 - The @sigrun/shared peer gains the 0.16.0 line (companion to core 0.16.0).
 
-## [Unreleased]
+## [0.2.2] - 2026-12-13
 
 ### Changed
 
