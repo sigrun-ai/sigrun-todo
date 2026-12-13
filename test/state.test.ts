@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { applyTodo, changesState, type Op, TodoParamsSchema } from "../src/state.js";
+import {
+	applyTodo,
+	changesState,
+	type Op,
+	type TodoParams,
+	TodoParamsSchema,
+} from "../src/state.js";
 import { EMPTY_STATE, type TodoState } from "../src/types.js";
 
 /** Create one task and return the resulting state plus its id. */
@@ -70,6 +76,155 @@ describe("create", () => {
 
 		expect(expectError(result.op)).toBe("subject required for create");
 		expect(result.state).toBe(EMPTY_STATE);
+	});
+
+	// A call may leave `action` out: `tasks[]` alone is a create, the only
+	// thing it can mean. This is the call models got wrong most often.
+	describe("with no action", () => {
+		it("treats a bare tasks[] as a create and reports the action it took", () => {
+			const result = applyTodo(EMPTY_STATE, { tasks: [{ subject: "One" }, { subject: "Two" }] });
+
+			expect(result.op).toEqual({ kind: "create", taskIds: [1, 2] });
+			expect(result.action).toBe("create");
+		});
+
+		it("treats a bare subject as a create", () => {
+			const result = applyTodo(EMPTY_STATE, { subject: "Write the reducer" });
+
+			expect(result.op).toEqual({ kind: "create", taskIds: [1] });
+			expect(result.action).toBe("create");
+		});
+
+		it("rejects a bare tasks[] given with a top-level subject", () => {
+			const result = applyTodo(EMPTY_STATE, { subject: "One", tasks: [{ subject: "Two" }] });
+
+			expect(expectError(result.op)).toBe("create requires subject or tasks[], not both");
+			expect(result.state).toBe(EMPTY_STATE);
+		});
+
+		it("rejects an empty bare tasks[]", () => {
+			const result = applyTodo(EMPTY_STATE, { tasks: [] });
+
+			expect(expectError(result.op)).toBe("tasks[] must be non-empty");
+		});
+
+		it("rejects a bare tasks[] carrying a field that belongs on each item", () => {
+			const result = applyTodo(EMPTY_STATE, {
+				description: "belongs on an item",
+				tasks: [{ subject: "One" }],
+			});
+
+			expect(expectError(result.op)).toBe(
+				"create with tasks[] takes description on each item, not at the top level",
+			);
+		});
+
+		it("rejects a call with neither action, tasks[] nor subject, and names the actions", () => {
+			const result = applyTodo(EMPTY_STATE, {});
+
+			expect(expectError(result.op)).toBe(
+				"action is required: one of create, update, list, get, delete, clear",
+			);
+			expect(result.state).toBe(EMPTY_STATE);
+		});
+
+		it("does not infer an action from any other field, so a bare status is not a list", () => {
+			const before = seed(2);
+			const result = applyTodo(before, { status: "pending" });
+
+			expect(result.op.kind).toBe("error");
+			// The same object back: a rejected call leaves the state untouched.
+			expect(result.state).toBe(before);
+		});
+
+		// A bare call is a create only when it is shaped exactly like one. A
+		// field that belongs to another action means the call was meant for that
+		// action: reading it as a create would silently do the wrong thing.
+		describe("with a field that belongs to another action", () => {
+			const REQUIRED = "action is required: one of create, update, list, get, delete, clear";
+
+			// The dangerous case: before `action` became optional this failed
+			// loudly. Read as a create, it would ADD a task and ignore the id.
+			it("does not turn a rename into a new task", () => {
+				const before = seed(2);
+				const result = applyTodo(before, { id: 2, subject: "Renamed" });
+
+				expect(expectError(result.op)).toBe(REQUIRED);
+				// #2 keeps its name, and no third task appears.
+				expect(result.state).toBe(before);
+			});
+
+			it.each([
+				["id", { subject: "A", id: 2 }],
+				["status", { subject: "A", status: "completed" }],
+				["note", { subject: "A", note: "why" }],
+				["addBlockedBy", { subject: "A", addBlockedBy: [1] }],
+				["removeBlockedBy", { subject: "A", removeBlockedBy: [1] }],
+			])("rejects a bare subject given with %s", (_field, params) => {
+				const before = seed(2);
+				const result = applyTodo(before, params as TodoParams);
+
+				expect(expectError(result.op)).toBe(REQUIRED);
+				expect(result.state).toBe(before);
+			});
+
+			it.each([
+				["id", { tasks: [{ subject: "A" }], id: 5 }],
+				["status", { tasks: [{ subject: "A" }], status: "completed" }],
+				["note", { tasks: [{ subject: "A" }], note: "why" }],
+				["addBlockedBy", { tasks: [{ subject: "A" }], addBlockedBy: [1] }],
+				["removeBlockedBy", { tasks: [{ subject: "A" }], removeBlockedBy: [1] }],
+			])("rejects a bare tasks[] given with %s, so no field is silently dropped", (_field, params) => {
+				const before = seed(2);
+				const result = applyTodo(before, params as TodoParams);
+
+				expect(expectError(result.op)).toBe(REQUIRED);
+				expect(result.state).toBe(before);
+			});
+
+			it("still accepts the fields a create uses", () => {
+				const result = applyTodo(EMPTY_STATE, {
+					subject: "Design",
+					description: "Long form",
+					activeForm: "designing",
+				});
+
+				expect(result.op).toEqual({ kind: "create", taskIds: [1] });
+				expect(result.action).toBe("create");
+		});
+
+		// The schema does not forbid an unknown field, so one can reach the
+		// reducer. The action is not in doubt then, so the error must name the
+		// field and not say the action is missing.
+		it.each([
+			["a single field", { subject: "A", priority: "high" }, "priority"],
+			["several fields", { tasks: [{ subject: "A" }], priority: "high", size: 3 }, "priority, size"],
+		])("names an unknown field (%s) instead of blaming the action", (_label, params, fields) => {
+			const before = seed(2);
+			const result = applyTodo(before, params as TodoParams);
+
+			expect(expectError(result.op)).toBe(
+				`action is required: one of create, update, list, get, delete, clear (unexpected field: ${fields})`,
+			);
+			// Refused, so nothing is created and the unknown field is not dropped.
+			expect(result.state).toBe(before);
+		});
+
+		it("knows every field the schema defines, so none is reported as unknown", () => {
+			// A field added to the schema but not to the reducer's list would be
+			// reported as "unexpected" on a bare create, which would mislead. So
+			// every schema field, on a create-shaped call, gets the plain message.
+			const schemaFields = Object.keys(TodoParamsSchema.properties as Record<string, unknown>);
+			for (const field of schemaFields) {
+				// Create fields make the call a create; `action` resolves it. Every
+				// other field must be known to the reducer as belonging to another action.
+				const createFields = ["action", "subject", "tasks", "description", "activeForm", "blockedBy"];
+				if (createFields.includes(field)) continue;
+				const message = expectError(applyTodo(seed(2), { subject: "A", [field]: "x" } as TodoParams).op);
+				expect(message, field).not.toMatch(/unexpected field/);
+			}
+		});
+		});
 	});
 
 	it("rejects a batch whose items block on each other", () => {
@@ -351,14 +506,21 @@ describe("TodoParamsSchema wire shape", () => {
 	// Type.Union([Type.Literal(...)]) would silently break those providers.
 	it("action and status are flat string enums, never anyOf/const unions", () => {
 		const action = TodoParamsSchema.properties.action as unknown as Record<string, unknown>;
-		expect(action).toEqual({
-			type: "string",
-			enum: ["create", "update", "list", "get", "delete", "clear"],
-		});
+		expect(action["type"]).toBe("string");
+		expect(action["enum"]).toEqual(["create", "update", "list", "get", "delete", "clear"]);
 		expect(action["anyOf"]).toBeUndefined();
+		// `description` is the only key beyond the flat enum's two: it is how a
+		// model learns `action` may be left out, and it is no union.
+		expect(Object.keys(action).sort()).toEqual(["description", "enum", "type"]);
 		const status = (TodoParamsSchema.properties as unknown as Record<string, Record<string, unknown>>)["status"];
 		expect(status["type"]).toBe("string");
 		expect(status["enum"]).toEqual(["pending", "in_progress", "completed", "deleted"]);
 		expect(status["anyOf"]).toBeUndefined();
+	});
+
+	it("no field is required, so a call may leave action out", () => {
+		// A `required` list naming `action` would reject a bare `tasks[]` call
+		// before the reducer could read it as a create.
+		expect((TodoParamsSchema as unknown as Record<string, unknown>)["required"]).toBeUndefined();
 	});
 });

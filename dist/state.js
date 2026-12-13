@@ -62,7 +62,9 @@ const CreateTaskItemSchema = Type.Object({
  * copy, so the wording is part of the tool's behaviour.
  */
 export const TodoParamsSchema = Type.Object({
-    action: stringEnum(["create", "update", "list", "get", "delete", "clear"]),
+    action: Type.Optional(stringEnum(["create", "update", "list", "get", "delete", "clear"], {
+        description: "What to do: create, update, list, get, delete, or clear. May be left out only for a create: a call carrying tasks[] (or a subject) and no other field. A call with any other field needs action.",
+    })),
     subject: Type.Optional(Type.String({ description: "Task subject line (required for create unless tasks[] is set)" })),
     description: Type.Optional(Type.String({ description: "Long-form task description" })),
     activeForm: Type.Optional(Type.String({
@@ -84,6 +86,16 @@ export const TodoParamsSchema = Type.Object({
 });
 /** Per-item create fields: on a batch they belong to each `tasks[]` item. */
 const BATCH_ITEM_FIELDS = ["description", "activeForm", "blockedBy"];
+/**
+ * Every field a `create` can carry, at the top level or on an item. A call
+ * that leaves `action` out is read as a create only when it uses these and no
+ * others (see `resolveAction`).
+ */
+const CREATE_FIELDS = new Set([
+    "subject",
+    "tasks",
+    ...BATCH_ITEM_FIELDS,
+]);
 function errorResult(state, message) {
     return { state, op: { kind: "error", message } };
 }
@@ -133,13 +145,78 @@ function taskChanged(before, after) {
         before.note !== after.note ||
         !sameNumberList(before.blockedBy, after.blockedBy));
 }
+/** The actions the tool accepts, in the order the error message names them. */
+const ACTIONS = ["create", "update", "list", "get", "delete", "clear"];
+/**
+ * Every field the tool defines. A bare call carrying one that is not a
+ * create field is refused as needing an action (see `resolveAction`).
+ */
+const KNOWN_FIELDS = new Set([
+    "action",
+    ...CREATE_FIELDS,
+    "id",
+    "status",
+    "note",
+    "addBlockedBy",
+    "removeBlockedBy",
+]);
+/**
+ * The action a call asks for. `action` may be left out when the call is
+ * shaped exactly like a `create`: it carries `tasks[]` or a `subject`, and no
+ * field that is not a create field. Such a call is a create, the only thing
+ * it can mean.
+ *
+ * Another field means the call is not a bare create. A field of another action
+ * means the call was meant for that action. So `{id, subject}` (a rename that
+ * left `action` out) is an error naming the actions, not a new task; and a
+ * `tasks[]` with a stray `id` or `note` is an error, not a create that
+ * silently drops them. Nothing is inferred in any other case: a bare `status`
+ * is not read as a `list`.
+ *
+ * Returns the action, or the unknown fields that kept a create-shaped call
+ * from being read as one. Only fields the tool does not define are reported:
+ * for them the action is not what is wrong, so the error names them instead.
+ */
+function resolveAction(params) {
+    if (params.action !== undefined)
+        return { action: params.action };
+    const extra = Object.entries(params).filter(([key, value]) => value !== undefined && !CREATE_FIELDS.has(key));
+    if (extra.length === 0 && (params.tasks !== undefined || params.subject !== undefined))
+        return { action: "create" };
+    const unknown = extra.filter(([key]) => !KNOWN_FIELDS.has(key)).map(([key]) => key);
+    return { action: undefined, unknown };
+}
 /**
  * Pure reducer: (state, params) → (state, op). Formatting belongs to the tool's
  * response envelope and persistence to the log; validation stays in-reducer so
  * every invariant is enforced before any state is written.
+ *
+ * The result also carries `action`: the action the call took, with a left-out
+ * `action` filled in as `create`. The tool records it in the snapshot. Only the
+ * error raised when a call names no action at all leaves it out.
  */
 export function applyTodo(state, params) {
-    switch (params.action) {
+    const resolved = resolveAction(params);
+    if (resolved.action === undefined) {
+        // A create-shaped call that carried a field the tool does not define had
+        // its action in no doubt; what stopped it was that field, so the error
+        // names it. A field of another action gets the plain message: the call
+        // was meant for that action.
+        const stray = resolved.unknown.length > 0 && (params.tasks !== undefined || params.subject !== undefined)
+            ? ` (unexpected field: ${resolved.unknown.join(", ")})`
+            : "";
+        return {
+            state,
+            op: { kind: "error", message: `action is required: one of ${ACTIONS.join(", ")}${stray}` },
+        };
+    }
+    const action = resolved.action;
+    const result = applyAction(state, params, action);
+    return { ...result, action };
+}
+/** The reducer proper, for a call whose action is known. */
+function applyAction(state, params, action) {
+    switch (action) {
         case "create": {
             const batch = params.tasks;
             if (Array.isArray(batch) && params.subject !== undefined) {

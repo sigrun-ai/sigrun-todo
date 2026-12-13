@@ -40,6 +40,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Display title `Todo` on the factory result (core 0.15.0). Peer floor `@sigrun/sigrun >=0.15.0`.
 
+### Fixed
+
+- The `todo` tool accepts a create with no `action`: a call carrying only
+  `tasks[]` (or a `subject`) and no other field is read as a create. Such a
+  call used to fail validation with `action: missing`, which happened in nine
+  conversations between 2026-11-09 and 2026-12-02. A bare call that carries a
+  field of another action (`id`, `status`, `note`, `addBlockedBy`,
+  `removeBlockedBy`) is still an error naming the six actions, so a rename
+  that leaves `action` out does not add a task, and no field is dropped.
+  A bare create that carries a field the tool does not define is refused
+  too, and the error names that field rather than blaming the action.
+- The fake host in the tests satisfies the host contract core 0.23.0 added
+  (`spillHints`), so the typecheck passes again.
+
 ## [0.1.4] - 2026-11-08
 
 - CI: test against the latest released core (core-ref: release). No code change.

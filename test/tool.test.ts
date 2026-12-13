@@ -109,6 +109,37 @@ describe("create", () => {
 		});
 		expect(textOf(result)).toBe("Created #1 Design, #2 Implement. 2 open.");
 	});
+
+	// A call may leave `action` out when it carries `tasks[]`. The snapshot
+	// must still record `create`: it is what a later replay reads back.
+	it("a bare tasks[] creates the tasks, and the snapshot records the create", async () => {
+		const { tool, changed } = setup();
+
+		const result = await call(tool, { tasks: [{ subject: "Design" }, { subject: "Implement" }] });
+
+		expect(result.isError).toBeUndefined();
+		expect(result.details).toEqual({
+			action: "create",
+			tasks: [
+				{ id: 1, subject: "Design", status: "pending" },
+				{ id: 2, subject: "Implement", status: "pending" },
+			],
+			nextId: 3,
+		});
+		expect(changed).toEqual([CID]);
+		expect(textOf(result)).toBe("Created #1 Design, #2 Implement. 2 open.");
+	});
+
+	it("a call with no action, tasks[] or subject is an error that names the actions", async () => {
+		const { tool, changed } = setup();
+
+		const result = await call(tool, {});
+
+		expect(result.isError).toBe(true);
+		expect(result.details).toBeUndefined();
+		expect(changed).toEqual([]);
+		expect(textOf(result)).toBe("action is required: one of create, update, list, get, delete, clear");
+	});
 });
 
 describe("update", () => {
@@ -350,9 +381,71 @@ describe("a todo round persists and replays", () => {
 				// only if the round's snapshots were committed as tool results.
 				const persisted = await new TodoLog(opened.read).get(root.id);
 
+			expect(persisted).toEqual({
+				tasks: [{ id: 1, subject: "Wire the panel", status: "in_progress" }],
+				nextId: 2,
+			});
+		} finally {
+				await closeOpened(opened);
+			}
+		} finally {
+			await cleanupDir(dir);
+		}
+	});
+
+	// The call models got wrong most often: `tasks[]` with no `action`. This
+	// goes through the real harness, so the schema is applied. It proves the
+	// call is accepted, the model is told what was created, and the snapshot
+	// in the transcript records the create for a later replay.
+	it("a bare tasks[] call passes validation, creates the tasks and replays", async () => {
+		const dir = await tempDir("sigrun-todo-tool-");
+		try {
+			const opened = await openTodoHarness(dir, [
+				fauxAssistantMessage(
+					fauxToolCall("todo", { tasks: [{ subject: "Design" }, { subject: "Implement" }] }, { id: "call-1" }),
+					{ stopReason: "toolUse" },
+				),
+				fauxAssistantMessage("created"),
+			]);
+			try {
+				const root = await opened.harness.root(BACKGROUND_CONTEXT, {
+					agent: { model: opened.defaultModel },
+				});
+				const submission = await root.submit({ type: "input", content: "plan the work" }, BACKGROUND_CONTEXT);
+				expect((await submission.wait(BACKGROUND_CONTEXT)).status).toBe("done");
+				await root.waitForIdle(BACKGROUND_CONTEXT);
+
+				// The tool result the model saw, straight from the transcript. `details`
+				// is the snapshot a replay reads, so its action must be the create the
+				// call took, not the `action` the call left out.
+				const results: Array<{ isError?: boolean; text: string; details?: unknown }> = [];
+				for await (const entry of opened.read(root.id)) {
+					for (const message of entry.model ?? []) {
+						if (message.role !== "toolResult") continue;
+						results.push({
+							isError: (message as { isError?: boolean }).isError,
+							text: (message.content as Array<{ text?: string }>).map((part) => part.text ?? "").join(""),
+							details: (message as { details?: unknown }).details,
+						});
+					}
+				}
+				// In the transcript a successful result carries `isError: false` (the
+				// harness writes the field; the tool itself omits it).
+				expect(results).toHaveLength(1);
+				expect(results[0]).toMatchObject({
+					isError: false,
+					text: "Created #1 Design, #2 Implement. 2 open.",
+					details: { action: "create" },
+				});
+
+				// A fresh log has no cache: it replays the snapshot the round committed.
+				const persisted = await new TodoLog(opened.read).get(root.id);
 				expect(persisted).toEqual({
-					tasks: [{ id: 1, subject: "Wire the panel", status: "in_progress" }],
-					nextId: 2,
+					tasks: [
+						{ id: 1, subject: "Design", status: "pending" },
+						{ id: 2, subject: "Implement", status: "pending" },
+					],
+					nextId: 3,
 				});
 			} finally {
 				await closeOpened(opened);

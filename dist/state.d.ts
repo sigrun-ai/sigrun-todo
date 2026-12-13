@@ -1,5 +1,5 @@
 import { type Static, Type } from "typebox";
-import type { Task, TaskStatus, TodoState } from "./types.js";
+import type { Task, TodoAction, TaskStatus, TodoState } from "./types.js";
 /**
  * Reducer outcome. Closed tagged union: a new action must extend this union AND
  * `changesState` (compiler-enforced exhaustive), so every action decides whether
@@ -45,7 +45,7 @@ export declare function changesState(op: Op): boolean;
  * copy, so the wording is part of the tool's behaviour.
  */
 export declare const TodoParamsSchema: Type.TObject<{
-    action: Type.TUnsafe<"clear" | "create" | "delete" | "get" | "list" | "update">;
+    action: Type.TOptional<Type.TUnsafe<"clear" | "create" | "delete" | "get" | "list" | "update">>;
     subject: Type.TOptional<Type.TString>;
     description: Type.TOptional<Type.TString>;
     activeForm: Type.TOptional<Type.TString>;
@@ -63,12 +63,22 @@ export declare const TodoParamsSchema: Type.TObject<{
     }>>>;
 }>;
 export type TodoParams = Static<typeof TodoParamsSchema>;
+/** The result of {@link applyTodo}: the state after the call, what it did. */
+export type TodoResult = {
+    state: TodoState;
+    op: Op;
+} & ({
+    action: TodoAction;
+} | {
+    action?: undefined;
+});
 /**
  * Pure reducer: (state, params) → (state, op). Formatting belongs to the tool's
  * response envelope and persistence to the log; validation stays in-reducer so
  * every invariant is enforced before any state is written.
+ *
+ * The result also carries `action`: the action the call took, with a left-out
+ * `action` filled in as `create`. The tool records it in the snapshot. Only the
+ * error raised when a call names no action at all leaves it out.
  */
-export declare function applyTodo(state: TodoState, params: TodoParams): {
-    state: TodoState;
-    op: Op;
-};
+export declare function applyTodo(state: TodoState, params: TodoParams): TodoResult;

@@ -58,14 +58,14 @@ export declare class TodoLog {
      * Apply `f` to the conversation's current state. Serialized with every
      * other `mutate` of this conversation: after the seed resolves, the
      * read-apply-write below contains no `await`, so it is atomic.
+     *
+     * The result is whatever `f` returned, with its state and op, so a reducer
+     * that reports more (the action it took) passes it through unaltered.
      */
-    mutate(id: ConversationId, f: (state: TodoState) => {
+    mutate<R extends {
         state: TodoState;
         op: Op;
-    }): Promise<{
-        state: TodoState;
-        op: Op;
-    }>;
+    }>(id: ConversationId, f: (state: TodoState) => R): Promise<R>;
     /**
      * End the conversation's round: a dirty entry is dropped (return `true`)
      * so the next `get` re-reads the transcript — the committed snapshot, or

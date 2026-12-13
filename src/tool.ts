@@ -173,7 +173,7 @@ export function createTodoTool(deps: TodoToolDeps): ToolRegistration<typeof Todo
 		callers: ["model"],
 		parameters: TodoParamsSchema,
 		execute: async (args: TodoParams, api) => {
-			const { state, op } = await log.mutate(api.conversationId, (current) =>
+			const { state, op, action } = await log.mutate(api.conversationId, (current) =>
 				applyTodo(current, args),
 			);
 			const output = [{ type: "text" as const, text: formatOutput(state, op) }];
@@ -184,9 +184,14 @@ export function createTodoTool(deps: TodoToolDeps): ToolRegistration<typeof Todo
 			// changed, so there is nothing to persist and nothing to refresh. A
 			// snapshot here would re-stamp the transcript with the state it holds.
 			if (!changesState(op)) return { output };
+			// Every result that changed the state named its action; only the
+			// "no action given" error leaves it out, and that is an error op.
+			if (action === undefined) throw new Error(`todo: a ${op.kind} op with no action`);
 
 			onChanged(api.conversationId);
-			return { output, details: snapshotOf(args.action, state) };
+			// The action the call took, not `args.action`: a bare `tasks[]` leaves
+			// that undefined, and a snapshot must record the create it replayed.
+			return { output, details: snapshotOf(action, state) };
 		},
 	});
 }
