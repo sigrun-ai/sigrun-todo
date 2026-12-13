@@ -124,17 +124,20 @@ export class TodoLog {
 	 * Apply `f` to the conversation's current state. Serialized with every
 	 * other `mutate` of this conversation: after the seed resolves, the
 	 * read-apply-write below contains no `await`, so it is atomic.
+	 *
+	 * The result is whatever `f` returned, with its state and op, so a reducer
+	 * that reports more (the action it took) passes it through unaltered.
 	 */
-	async mutate(
+	async mutate<R extends { state: TodoState; op: Op }>(
 		id: ConversationId,
-		f: (state: TodoState) => { state: TodoState; op: Op },
-	): Promise<{ state: TodoState; op: Op }> {
+		f: (state: TodoState) => R,
+	): Promise<R> {
 		await this.#seed(id);
 		// No await from here to the write — this IS the serializer.
 		const current = this.#cache.get(id) ?? { state: EMPTY_STATE, dirty: false };
-		const { state, op } = f(current.state);
-		this.#cache.set(id, { state, dirty: current.dirty || changesState(op) });
-		return { state, op };
+		const result = f(current.state);
+		this.#cache.set(id, { state: result.state, dirty: current.dirty || changesState(result.op) });
+		return result;
 	}
 
 	/**

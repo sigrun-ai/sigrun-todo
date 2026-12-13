@@ -1,6 +1,6 @@
 import { type Static, Type } from "typebox";
 import { detectCycle } from "./graph.js";
-import type { Task, TaskStatus, TodoState } from "./types.js";
+import type { Task, TodoAction, TaskStatus, TodoState } from "./types.js";
 
 /**
  * Flat `{type:"string",enum:[...]}` — the provider-compatible string-enum wire
@@ -94,7 +94,12 @@ const CreateTaskItemSchema = Type.Object({
  * copy, so the wording is part of the tool's behaviour.
  */
 export const TodoParamsSchema = Type.Object({
-	action: stringEnum(["create", "update", "list", "get", "delete", "clear"] as const),
+	action: Type.Optional(
+		stringEnum(["create", "update", "list", "get", "delete", "clear"] as const, {
+			description:
+				"What to do: create, update, list, get, delete, or clear. May be left out only when the call carries tasks[] (or a subject), which is a create.",
+		}),
+	),
 	subject: Type.Optional(
 		Type.String({ description: "Task subject line (required for create unless tasks[] is set)" }),
 	),
@@ -196,13 +201,52 @@ function taskChanged(before: Task, after: Task): boolean {
 	);
 }
 
+/** The actions the tool accepts, in the order the error message names them. */
+const ACTIONS = ["create", "update", "list", "get", "delete", "clear"] as const;
+
+/** The result of {@link applyTodo}: the state after the call, what it did. */
+export type TodoResult = { state: TodoState; op: Op } & (
+	| { action: TodoAction }
+	// Only the "no action given" error leaves `action` out. Every other result
+	// names the action it took, so a snapshot never has to cast it.
+	| { action?: undefined }
+);
+
+/**
+ * The action a call asks for. `action` may be left out when the call carries
+ * `tasks[]` or a `subject`: that is a create, the only thing it can mean.
+ * Nothing else is inferred, so a bare `status` is not read as a `list`.
+ */
+function resolveAction(params: TodoParams): TodoAction | undefined {
+	if (params.action !== undefined) return params.action;
+	if (params.tasks !== undefined || params.subject !== undefined) return "create";
+	return undefined;
+}
+
 /**
  * Pure reducer: (state, params) → (state, op). Formatting belongs to the tool's
  * response envelope and persistence to the log; validation stays in-reducer so
  * every invariant is enforced before any state is written.
+ *
+ * The result also carries `action`: the action the call took, with a left-out
+ * `action` filled in as `create`. The tool records it in the snapshot. Only the
+ * error raised when a call names no action at all leaves it out.
  */
-export function applyTodo(state: TodoState, params: TodoParams): { state: TodoState; op: Op } {
-	switch (params.action) {
+export function applyTodo(state: TodoState, params: TodoParams): TodoResult {
+	const action = resolveAction(params);
+	if (action === undefined) {
+		return {
+			state,
+			op: { kind: "error", message: `action is required: one of ${ACTIONS.join(", ")}` },
+		};
+	}
+	const result = applyAction(state, params, action);
+	return { ...result, action };
+}
+
+/** The reducer proper, for a call whose action is known. */
+function applyAction(state: TodoState, params: TodoParams, action: TodoAction): { state: TodoState; op: Op } {
+	switch (action) {
 		case "create": {
 			const batch = params.tasks;
 

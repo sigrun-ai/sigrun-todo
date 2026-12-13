@@ -40,6 +40,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Display title `Todo` on the factory result (core 0.15.0). Peer floor `@sigrun/sigrun >=0.15.0`.
 
+- The `todo` tool accepts `tasks[]` (or a `subject`) with no `action`, and
+  reads it as a create. A call that gave only a task list used to fail
+  validation with `action: missing`, which happened in nine conversations
+  between 2026-11-09 and 2026-12-02. Nothing else is inferred: a call with no
+  action, no `tasks[]` and no `subject` is an error naming the six actions.
+
 ## [0.1.4] - 2026-11-08
 
 - CI: test against the latest released core (core-ref: release). No code change.
