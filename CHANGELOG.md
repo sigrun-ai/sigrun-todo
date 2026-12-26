@@ -5,10 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.3] - 2026-12-26
+
+### Changed
+
+- pi-durable 1.6.1 tagged hook results, so an `onYield` reminder returns `{ kind: "continue", continue }` instead of `{ continue }`. The nudge itself is unchanged.
+- pi-durable 1.12.0, pi-ai 1.12.0 and chord 1.12.0, with the declared peers moved to `~1.12.0` and the dev pins to `1.12.0` — the shape a 1.12.0 host requires, since its loader quarantines an extension whose declared peer excludes the running host and treats pi-durable as an EXACT host module.
+- The dev toolchain moves with the family: TypeScript 7.1.2 and vitest 5.1.2.
+
 ## [0.2.1] - 2026-11-24
 
 ### Fixed
-
 - The fake host gains `settings.declare`'s `effective`, which the host
   contract requires; the tag's typecheck step otherwise failed after every
   test had passed.
@@ -29,7 +36,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.6] - 2026-11-12
 
 ### Added
-
 - The factory result declares the display title `Todo` (the extensions
   list and settings page show it).
 - The @sigrun/shared peer gains the 0.16.0 line (companion to core 0.16.0).
@@ -41,7 +47,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Display title `Todo` on the factory result (core 0.15.0). Peer floor `@sigrun/sigrun >=0.15.0`.
 
 ### Fixed
-
 - The `todo` tool accepts a create with no `action`: a call carrying only
   `tasks[]` (or a `subject`) and no other field is read as a create. Such a
   call used to fail validation with `action: missing`, which happened in nine
@@ -55,7 +60,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`spillHints`), so the typecheck passes again.
 
 ## [0.1.4] - 2026-11-08
-
 - CI: test against the latest released core (core-ref: release). No code change.
 
 ## [0.1.3] - 2026-11-07
