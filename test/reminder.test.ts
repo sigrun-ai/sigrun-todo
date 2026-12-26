@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
-import { Type } from "typebox";
+import { map, obj, unknown } from "@earendil-works/pi-schema";
 import {
 	type AssistantMessage,
 	type Message,
@@ -29,7 +29,7 @@ afterEach(async () => {
 const CID = 1 as ConversationId;
 
 function toolNamed(name: string): Tool {
-	return { name, description: `${name} tool`, parameters: Type.Object({}) };
+	return { name, description: `${name} tool`, parameters: obj({}, { open: true }) };
 }
 
 function offering(...names: string[]): SystemMessage {

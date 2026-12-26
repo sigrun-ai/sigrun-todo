@@ -1,4 +1,4 @@
-import { type Static, Type } from "typebox";
+import { arr, map, num, obj, opt, str, unsafe, type Static } from "@earendil-works/pi-schema";
 import { detectCycle } from "./graph.js";
 import type { Task, TodoAction, TaskStatus, TodoState } from "./types.js";
 
@@ -12,7 +12,7 @@ function stringEnum<T extends readonly string[]>(
 	values: T,
 	options?: { description?: string; default?: T[number] },
 ) {
-	return Type.Unsafe<T[number]>({
+	return unsafe<T[number]>({
 		...(options?.description ? { description: options.description } : {}),
 		...(options?.default !== undefined ? { default: options.default } : {}),
 		type: "string",
@@ -73,71 +73,71 @@ function isTransitionValid(from: TaskStatus, to: TaskStatus): boolean {
 	return from === to || VALID_TRANSITIONS[from].has(to);
 }
 
-const CreateTaskItemSchema = Type.Object({
-	subject: Type.String({ description: "Task subject line" }),
-	description: Type.Optional(Type.String({ description: "Long-form task description" })),
-	activeForm: Type.Optional(
-		Type.String({
+const CreateTaskItemSchema = obj({
+	subject: str({ description: "Task subject line" }),
+	description: opt(str({ description: "Long-form task description" })),
+	activeForm: opt(
+		str({
 			description: "Present-continuous spinner label shown while status is in_progress (e.g. 'writing tests')",
 		}),
 	),
-	blockedBy: Type.Optional(
-		Type.Array(Type.Number(), {
+	blockedBy: opt(
+		arr(num(), {
 			description:
 				"Existing task ids this item waits on. Cannot name another item in this same batch; create the prerequisite first, then the dependent with blockedBy.",
 		}),
 	),
-});
+}, { open: true });
 
 /**
  * The tool's parameter schema. Every `description` doubles as LLM-facing prompt
  * copy, so the wording is part of the tool's behaviour.
  */
-export const TodoParamsSchema = Type.Object({
-	action: Type.Optional(
+export const TodoParamsSchema = obj({
+	action: opt(
 		stringEnum(["create", "update", "list", "get", "delete", "clear"] as const, {
 			description:
 				"What to do: create, update, list, get, delete, or clear. May be left out only for a create: a call carrying tasks[] (or a subject) and no other field. A call with any other field needs action.",
 		}),
 	),
-	subject: Type.Optional(
-		Type.String({ description: "Task subject line (required for create unless tasks[] is set)" }),
+	subject: opt(
+		str({ description: "Task subject line (required for create unless tasks[] is set)" }),
 	),
-	description: Type.Optional(Type.String({ description: "Long-form task description" })),
-	activeForm: Type.Optional(
-		Type.String({
+	description: opt(str({ description: "Long-form task description" })),
+	activeForm: opt(
+		str({
 			description: "Present-continuous spinner label shown while status is in_progress (e.g. 'writing tests')",
 		}),
 	),
-	status: Type.Optional(
+	status: opt(
 		stringEnum(["pending", "in_progress", "completed", "deleted"] as const, {
 			description:
 				"Set this task's status (update): one of pending, in_progress, completed, deleted. When action is list, filters returned tasks by this status.",
 		}),
 	),
-	blockedBy: Type.Optional(
-		Type.Array(Type.Number(), { description: "Initial blockedBy ids (create only)" }),
+	blockedBy: opt(
+		arr(num(), { description: "Initial blockedBy ids (create only)" }),
 	),
-	addBlockedBy: Type.Optional(
-		Type.Array(Type.Number(), { description: "Task ids to add to blockedBy (update only, additive merge)" }),
+	addBlockedBy: opt(
+		arr(num(), { description: "Task ids to add to blockedBy (update only, additive merge)" }),
 	),
-	removeBlockedBy: Type.Optional(
-		Type.Array(Type.Number(), { description: "Task ids to remove from blockedBy (update only)" }),
+	removeBlockedBy: opt(
+		arr(num(), { description: "Task ids to remove from blockedBy (update only)" }),
 	),
-	id: Type.Optional(Type.Number({ description: "Task id (required for update, get, delete)" })),
-	note: Type.Optional(
-		Type.String({
+	id: opt(num({ description: "Task id (required for update, get, delete)" })),
+	note: opt(
+		str({
 			description:
 				"Short note stored on the task (update, delete): why it was dropped, or why it stays open",
 		}),
 	),
-	tasks: Type.Optional(
-		Type.Array(CreateTaskItemSchema, {
+	tasks: opt(
+		arr(CreateTaskItemSchema, {
 			description:
 				"Batch create: independent tasks in one call, one-of with subject. The whole list is validated then committed together. Items cannot blockedBy each other; create the prerequisite first, then the dependent with blockedBy.",
 		}),
 	),
-});
+}, { open: true });
 
 export type TodoParams = Static<typeof TodoParamsSchema>;
 

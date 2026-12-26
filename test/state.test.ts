@@ -28,6 +28,15 @@ function expectError(op: Op): string {
 	return op.message;
 }
 
+/**
+ * A schema's declared properties, read as JSON. pi-schema's `Schema<T>` is
+ * deliberately opaque (its brand carries the value type, not the JSON), so a
+ * test that asserts on the emitted structure casts once here.
+ */
+function propertiesOf(schema: unknown): Record<string, unknown> {
+	return (schema as { properties?: Record<string, unknown> }).properties ?? {};
+}
+
 describe("create", () => {
 	it("allocates ids from 1 and advances nextId", () => {
 		const result = applyTodo(EMPTY_STATE, { action: "create", subject: "Write the reducer" });
@@ -214,7 +223,7 @@ describe("create", () => {
 			// A field added to the schema but not to the reducer's list would be
 			// reported as "unexpected" on a bare create, which would mislead. So
 			// every schema field, on a create-shaped call, gets the plain message.
-			const schemaFields = Object.keys(TodoParamsSchema.properties as Record<string, unknown>);
+			const schemaFields = Object.keys(propertiesOf(TodoParamsSchema) as Record<string, unknown>);
 			for (const field of schemaFields) {
 				// Create fields make the call a create; `action` resolves it. Every
 				// other field must be known to the reducer as belonging to another action.
@@ -503,16 +512,16 @@ describe("TodoParamsSchema wire shape", () => {
 	// The vendored stringEnum exists to keep the FLAT provider-compatible
 	// enum shape pi-ai's StringEnum emitted ({type:"string",enum:[...]}).
 	// Google's API rejects anyOf/const unions — a refactor to
-	// Type.Union([Type.Literal(...)]) would silently break those providers.
+	// union([lit(...)]) would silently break those providers.
 	it("action and status are flat string enums, never anyOf/const unions", () => {
-		const action = TodoParamsSchema.properties.action as unknown as Record<string, unknown>;
+		const action = propertiesOf(TodoParamsSchema).action as unknown as Record<string, unknown>;
 		expect(action["type"]).toBe("string");
 		expect(action["enum"]).toEqual(["create", "update", "list", "get", "delete", "clear"]);
 		expect(action["anyOf"]).toBeUndefined();
 		// `description` is the only key beyond the flat enum's two: it is how a
 		// model learns `action` may be left out, and it is no union.
 		expect(Object.keys(action).sort()).toEqual(["description", "enum", "type"]);
-		const status = (TodoParamsSchema.properties as unknown as Record<string, Record<string, unknown>>)["status"];
+		const status = (propertiesOf(TodoParamsSchema) as unknown as Record<string, Record<string, unknown>>)["status"];
 		expect(status["type"]).toBe("string");
 		expect(status["enum"]).toEqual(["pending", "in_progress", "completed", "deleted"]);
 		expect(status["anyOf"]).toBeUndefined();

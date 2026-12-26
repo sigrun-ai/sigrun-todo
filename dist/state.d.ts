@@ -1,4 +1,4 @@
-import { type Static, Type } from "typebox";
+import { type Static } from "@earendil-works/pi-schema";
 import type { Task, TodoAction, TaskStatus, TodoState } from "./types.js";
 /**
  * Reducer outcome. Closed tagged union: a new action must extend this union AND
@@ -44,23 +44,23 @@ export declare function changesState(op: Op): boolean;
  * The tool's parameter schema. Every `description` doubles as LLM-facing prompt
  * copy, so the wording is part of the tool's behaviour.
  */
-export declare const TodoParamsSchema: Type.TObject<{
-    action: Type.TOptional<Type.TUnsafe<"clear" | "create" | "delete" | "get" | "list" | "update">>;
-    subject: Type.TOptional<Type.TString>;
-    description: Type.TOptional<Type.TString>;
-    activeForm: Type.TOptional<Type.TString>;
-    status: Type.TOptional<Type.TUnsafe<"completed" | "deleted" | "in_progress" | "pending">>;
-    blockedBy: Type.TOptional<Type.TArray<Type.TNumber>>;
-    addBlockedBy: Type.TOptional<Type.TArray<Type.TNumber>>;
-    removeBlockedBy: Type.TOptional<Type.TArray<Type.TNumber>>;
-    id: Type.TOptional<Type.TNumber>;
-    note: Type.TOptional<Type.TString>;
-    tasks: Type.TOptional<Type.TArray<Type.TObject<{
-        subject: Type.TString;
-        description: Type.TOptional<Type.TString>;
-        activeForm: Type.TOptional<Type.TString>;
-        blockedBy: Type.TOptional<Type.TArray<Type.TNumber>>;
-    }>>>;
+export declare const TodoParamsSchema: import("@earendil-works/pi-schema").Schema<{
+    action?: "clear" | "create" | "delete" | "get" | "list" | "update" | undefined;
+    subject?: string | undefined;
+    description?: string | undefined;
+    activeForm?: string | undefined;
+    status?: "completed" | "deleted" | "in_progress" | "pending" | undefined;
+    blockedBy?: number[] | undefined;
+    addBlockedBy?: number[] | undefined;
+    removeBlockedBy?: number[] | undefined;
+    id?: number | undefined;
+    note?: string | undefined;
+    tasks?: {
+        subject: string;
+        description?: string | undefined;
+        activeForm?: string | undefined;
+        blockedBy?: number[] | undefined;
+    }[] | undefined;
 }>;
 export type TodoParams = Static<typeof TodoParamsSchema>;
 /** The result of {@link applyTodo}: the state after the call, what it did. */

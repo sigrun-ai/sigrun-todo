@@ -18,7 +18,7 @@ import {
 	fauxProvider,
 } from "@earendil-works/pi-ai/providers/faux";
 import { createModels } from "@earendil-works/pi-ai/models";
-import { Type } from "typebox";
+import { obj } from "@earendil-works/pi-schema";
 import {
 	createRegistry,
 	defineExtension,
@@ -42,7 +42,7 @@ import { createTodoTool } from "../src/tool.js";
 export const noopTool: ToolRegistration = defineTool({
 	name: "noop",
 	description: "Do nothing; a unit of work for scripted rounds.",
-	parameters: Type.Object({}),
+	parameters: obj({}, { open: true }),
 	async execute() {
 		return { output: [{ type: "text", text: "done" }] };
 	},

@@ -13,7 +13,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { Type } from "typebox";
+import { map, obj } from "@earendil-works/pi-schema";
 import {
 	type AssistantMessage,
 	type Message,
@@ -35,7 +35,7 @@ import type { TaskStatus, TodoState } from "../src/types.js";
 
 /** A tool definition; `analyze` only reads the name, but the type is the real one. */
 function toolNamed(name: string): Tool {
-	return { name, description: `${name} tool`, parameters: Type.Object({}) };
+	return { name, description: `${name} tool`, parameters: obj({}, { open: true }) };
 }
 
 /** The leading system message: the tools the model is offered this request. */
