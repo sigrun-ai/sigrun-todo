@@ -83,7 +83,7 @@ export function createTodoHooks(deps: TodoHooksDeps): HookRegistration {
 			if (view === undefined) return undefined;
 			const state = await log.get(api.conversationId);
 			if (!shouldCheck(view, state)) return undefined;
-			return { continue: [{ type: "text", text: checkText(openItems(state)) }] };
+			return { kind: "continue", continue: [{ type: "text", text: checkText(openItems(state)) }] };
 		},
 	});
 }

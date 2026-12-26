@@ -34,7 +34,7 @@ import { cleanupDir, closeOpened, openTodoHarness, tempDir } from "./harness.js"
 
 /** Tests drive tools that never park: narrow, asserting no park happened. */
 function settle(result: ToolExecutionResult | ToolPark): ToolExecutionResult {
-	if ("sleep" in result || "wait" in result) throw new Error("test tool parked unexpectedly");
+	if (result.kind === "sleep" || result.kind === "wait") throw new Error("test tool parked unexpectedly");
 	return result;
 }
 
