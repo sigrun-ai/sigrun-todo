@@ -174,6 +174,17 @@ export async function createFakeHost(opts: FakeHostOptions = {}): Promise<FakeHo
 			get: () => undefined,
 			set: () => {},
 		},
+		// None of these extensions parks a call, so the signal seam is unused: a
+		// test that needs a real wake must supply its own seam (see the ask-user
+		// suite and core's `signal-seam` suite).
+		signals: {
+			deliver: notUsed(),
+			interactionKey: (callId: string) => ({
+				signal: "sigrun.interaction.settled",
+				key: callId,
+			}),
+			wake: async () => ({ woken: false }),
+		},
 		curation: new Proxy({} as SigrunHost["curation"], {
 			get: () => {
 				throw new Error("not used in todo tests");
